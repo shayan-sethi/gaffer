@@ -56,18 +56,40 @@ def main():
     cache = OUT / "dets.jsonl"
     done = {json.loads(l)["frame"] for l in open(cache)} if cache.exists() else set()
     model = YOLO("yolov8n.pt")
+    import queue, threading
+    sys.path.insert(0, str(Path(__file__).resolve().parent)); import device
+    half = device.pick_device() == "cuda"
     t0, k = time.time(), 0
     todo = [f for f in frames if f not in done]
+    q = queue.Queue(maxsize=6)
+
+    def reader():                                    # frames are read in order on a separate thread (no seeking per frame), so the GPU is not left waiting for the decoder
+        want = set(todo); cap2 = cv2.VideoCapture(VIDEO)
+        if todo:
+            cap2.set(cv2.CAP_PROP_POS_FRAMES, todo[0])
+        fi = todo[0] if todo else 0; last = todo[-1] if todo else -1
+        while fi <= last:
+            if fi in want:
+                ok, frame = cap2.read()
+                if not ok:
+                    break
+                q.put((fi, frame))
+            else:
+                if not cap2.grab():
+                    break
+            fi += 1
+        q.put(None)
+    threading.Thread(target=reader, daemon=True).start()
     with open(cache, "a") as out:
-        for fi in todo:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, fi)
-            ok, frame = cap.read()
-            if not ok:
+        while True:
+            item = q.get()
+            if item is None:
                 break
+            fi, frame = item
+            tiles = [frame[Y0:(Y1 or H), x0:x0 + TW] for x0 in xs]
+            res = model(tiles, imgsz=(IMGSZ or TW), conf=0.15, classes=[0], verbose=False, half=half)     # all tiles of the frame in one batch
             cand = []
-            for x0 in xs:
-                tile = frame[Y0:(Y1 or H), x0:x0 + TW]
-                r = model(tile, imgsz=(IMGSZ or TW), conf=0.15, classes=[0], verbose=False)[0]
+            for x0, r in zip(xs, res):
                 for b, c in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy()):
                     cand.append([float(b[0]) + x0, float(b[1]) + Y0, float(b[2]) + x0, float(b[3]) + Y0, float(c)])
             cand.sort(key=lambda d: -d[4])

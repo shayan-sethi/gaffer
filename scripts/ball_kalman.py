@@ -19,12 +19,15 @@ CFG = dict(
     GATE0=70.0,           # gate radius at 0 missed steps (px)
     GATE_GROW=45.0,       # extra radius per missed step (px)
     GATE_MAX=330.0,
-    MIN_CONF=0.15,        # candidates below this are ignored entirely
-    CONFIRM_CONF=0.35,    # a candidate that can START a track must be at least this confident
+    MIN_CONF=0.5,          # candidates below this are ignored entirely
+    CONFIRM_CONF=0.5,     # a candidate that can START a track must be at least this confident
     CONFIRM_DIST=90.0,    # ... and be followed by a consistent one in the next 1-2 steps within this distance (px per step)
     MAX_MISS=5,           # steps (1 s) the tracker keeps predicting before it declares the ball LOST
     INTERP_MAX_GAP=3,     # gaps up to this many steps are filled from the smoothed track and labelled 'interp'; longer ones 'pred'
     SCORE_DIST_W=0.5,     # candidate score = 100*conf - SCORE_DIST_W * distance_to_prediction
+    REACQ_CONF=0.5,       # confidence needed to resume a track after REACQ_AFTER_S seconds without the ball
+    REACQ_AFTER_S=0.3,
+    SEG_MIN_CONF=0.6,     # a track whose best detection is weaker than this is dropped
     COAST_DECAY=0.80,     # confidence multiplier per predicted step
 )
 for k in list(CFG):
@@ -46,7 +49,7 @@ HI = os.environ.get("BK_HI") == "1"           # high-rate ball file (ball_hi.jso
 if HI:
     _S = float(os.environ.get("BK_STEP_S", 0.04)) / 0.2                      # step length relative to 0.2 s
     CFG.update(Q_ACC=max(3.0, 22.0 * _S ** 0.5 * _S ** 0.5 * 4), GATE0=max(18.0, 70.0 * _S * 1.4), GATE_GROW=45.0 * _S + 4.0, CONFIRM_DIST=90.0 * _S + 6.0,
-               MAX_MISS=int(round(5 / _S)), INTERP_MAX_GAP=int(round(3 / _S)), COAST_DECAY=0.80 ** _S)
+               MAX_MISS=int(round(5 / _S)), INTERP_MAX_GAP=int(round(1.5 / _S)), COAST_DECAY=0.80 ** _S)
     for k in list(CFG):
         v = os.environ.get("BK_" + k)
         if v is not None:
@@ -62,6 +65,19 @@ def load(D, sfps):
         idx = {b["frame"]: (b["frame"] - first) / per_row for b in map(json.loads, open(D / "ball_hi.jsonl"))}     # fractional row index = time * sfps
     B = [json.loads(l) for l in open(D / ("ball_hi.jsonl" if HI else "ball.jsonl"))]
     fx = json.load(open(D / "ball_fixtures.json")) if (D / "ball_fixtures.json").exists() else []       # spots that fire all match long (see ball_fixtures.py): never the ball
+    if not fx and os.environ.get("BK_AUTOFIX", "1") == "1" and len(B) >= 40:
+        # a SPARE BALL lying by the goal (or any fixed white spot) fires on most frames of the clip at the same pixel: it is not the ball in play.
+        cell = {}
+        for b in B:
+            seen_ = {(int(((c[0] + c[2]) / 2) // 24), int(((c[1] + c[3]) / 2) // 24)) for c in b["cands"]}
+            for q in seen_:
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        cell.setdefault((q[0] + dx, q[1] + dy), set()).add(b["frame"])
+        hot = {q for q, fr in cell.items() if len(fr) >= float(os.environ.get("BK_AUTOFIX_SHARE", 0.35)) * len(B)}
+        fx = [dict(x=(q[0] + 0.5) * 24, y=(q[1] + 0.5) * 24, r=20.0) for q in hot if (q[0] + 1, q[1]) not in hot or True]
+        if fx:
+            print(f"auto fixtures: {len(fx)} cells fire on >= 35% of the frames (resting spare ball / fixed white spot)", flush=True)
     if fx:
         n0 = sum(len(b["cands"]) for b in B)
         for b in B:
@@ -124,9 +140,11 @@ def forward(steps):
             xp = F @ x; Pp = F @ P @ F.T + QM
             gate = min(CFG["GATE_MAX"], CFG["GATE0"] + CFG["GATE_GROW"] * miss)
             best = None
+            # after the ball has been missing for a while only a confident detection may pick the track up again (a boot / sock is not confident)
+            need = CFG["REACQ_CONF"] if miss * float(os.environ.get("BK_STEP_S", 0.2) if HI else 0.2) >= CFG["REACQ_AFTER_S"] else 0.0
             for (cx, cy, cc) in steps[kk][1]:
                 d = math.hypot(cx - xp[0], cy - xp[1])
-                if d <= gate:
+                if d <= gate and cc >= need:
                     sc = 100.0 * cc - CFG["SCORE_DIST_W"] * d
                     if best is None or sc > best[0]:
                         best = (sc, cx, cy, cc)
@@ -162,10 +180,73 @@ def rts(seg):
     return xs, Ps
 
 
+BH_FIT = None
+
+
+def set_scale(D):
+    """body height in px as a function of image y (people are bigger nearer the camera): a line fitted on all tracked players, so speed limits scale with where the ball is"""
+    global BH_FIT
+    f = Path(D) / "identities.json"
+    if not f.exists():
+        return
+    ids = json.load(open(f)); ys, hs = [], []
+    for I in ids.values():
+        for b in I["rows"].values():
+            ys.append(b[3]); hs.append(b[3] - b[1])
+    if len(ys) > 50:
+        BH_FIT = np.polyfit(ys, hs, 1)
+
+
+def body_height_at(y):
+    return float(max(60.0, np.polyval(BH_FIT, y))) if BH_FIT is not None else float(os.environ.get("BK_BH", 145.0))
+
+
+def resolve_jumps(segs):
+    """TWO BALLS / FALSE SPOTS: when one track ends and the next begins somewhere the ball could not have reached in the time between them
+    (faster than VMAX body-heights per second), they are two different things (the ball in play and a spare ball / boot / white spot).
+    Keep the one that looks like the ball in play: longer, more confident, and MOVING (a ball that sits still is the weaker candidate)."""
+    if len(segs) < 2:
+        return segs
+    dt = float(os.environ.get("BK_STEP_S", 0.2)) if HI else 0.2
+    BHpx = float(os.environ.get("BK_BH", 145.0)); vmax = float(os.environ.get("BK_VMAX_BH", 12.0)) * BHpx
+    dets = lambda sg: [(q["k"], q["det"]) for q in sg if q["det"] is not None]
+
+    def score(sg):
+        d = dets(sg); pts = np.array([[c[0], c[1]] for _, c in d]); cf = float(np.mean([c[2] for _, c in d]))
+        ks_ = np.array([k for k, _ in d]); W_ = max(1, int(round(1.0 / dt)))                # how far the ball moves in 1 s, over the whole track: a RESTING ball barely moves in most 1 s windows
+        mv = [float(np.hypot(*(pts[j] - pts[i]))) for i in range(len(pts)) for j in [int(np.searchsorted(ks_, ks_[i] + W_))] if j < len(pts)]
+        still = (float(np.percentile(mv, 75)) if mv else 0.0) < 0.5 * BHpx
+        dur = (d[-1][0] - d[0][0] + 1) * dt
+        return dur * cf * (0.2 if still else 1.0)
+
+    kept = []
+    for sg in sorted(segs, key=lambda sg: sg[0]["k"]):
+        while kept:
+            a = dets(kept[-1]); b = dets(sg)
+            gap = max((b[0][0] - a[-1][0]) * dt, dt)
+            d = math.hypot(a[-1][1][0] - b[0][1][0], a[-1][1][1] - b[0][1][1])
+            vmax = float(os.environ.get("BK_VMAX_BH", 12.0)) * max(body_height_at(a[-1][1][1]), body_height_at(b[0][1][1]))
+            if d / gap <= vmax:
+                break
+            if score(sg) > 1.5 * score(kept[-1]):                  # the earlier track is the incumbent: it is only replaced by a clearly better one
+                kept.pop()                                    # the earlier one was the false one: re-check against the one before it
+                continue
+            sg = None; break
+        if sg is not None:
+            kept.append(sg)
+    return kept
+
+
 def track(steps):
     """returns per-step records: k -> dict(x, y, conf, source, gap_len)"""
     out = {}
+    segs = []
     for seg in forward(steps):
+        dc = [q["det"][2] for q in seg if q["det"] is not None]
+        if dc and max(dc) >= CFG["SEG_MIN_CONF"]:
+            segs.append(seg)
+    segs = resolve_jumps(segs)
+    for seg in segs:
         xs, _ = rts(seg); last_det = None; conf = 1.0
         for s, xsm in zip(seg, xs):
             k = s["k"]
@@ -196,7 +277,7 @@ def write_csv(D, steps, rec, sfps):
 
 
 def cmd_track(D, sfps):
-    steps = load(D, sfps); rec = track(steps); p = write_csv(D, steps, rec, sfps)
+    steps = load(D, sfps); set_scale(D); rec = track(steps); p = write_csv(D, steps, rec, sfps)
     from collections import Counter
     c = Counter(r["source"] for r in rec.values()); n = len(steps)
     print(f"{n} ball steps: det {c['det']}, interp {c['interp']}, pred {c['pred']}, lost {n - len(rec)}  (tracked {100 * len(rec) / n:.0f}%)  -> {p}")

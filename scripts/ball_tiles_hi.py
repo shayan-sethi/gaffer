@@ -18,6 +18,10 @@ cache = OUT / "ball_hi.jsonl"
 done = {json.loads(l)["frame"] for l in open(cache)} if cache.exists() else set()
 todo = [f for f in frames if f not in done]
 model = YOLO(os.environ.get("BALL_WEIGHTS", r".local_data/models/football-ball-detection.pt"))
+VER = None; VER_THR = float(os.environ.get("BALL_VER_THR", 0.5))
+_vp = os.environ.get("BALL_VERIFIER", ".local_data/ball_verifier.pt")
+if os.path.exists(_vp) and os.environ.get("BALL_VERIFY", "1") == "1":      # ball-vs-boot check on every candidate (see ball_verifier.py)
+    sys.path.insert(0, str(Path(__file__).resolve().parent)); from ball_verifier import Verifier; VER = Verifier(_vp); print("ball verifier on:", _vp, flush=True)
 TILE_W = int(os.environ.get("TILE_W", 0))      # >0: cut the band into native-resolution tiles of this width (a small ball stays full size); 0: whole width, shrunk to <=1920
 
 
@@ -45,6 +49,8 @@ with open(cache, "a") as out:
         if not ok:
             break
         c = detect(f)
+        if VER is not None and c:
+            ps = VER.probs(f, [cc[:4] for cc in c]); c = [cc + [round(float(p), 3)] for cc, p in zip(c, ps) if p >= VER_THR]
         out.write(json.dumps({"frame": fi, "cands": c}) + "\n"); out.flush(); k += 1
         if k % 50 == 1:
             el = time.time() - t0; print(f"{k}/{len(todo)} {el/k:.2f}s/frame eta {el/k*(len(todo)-k)/60:.1f} min", flush=True)

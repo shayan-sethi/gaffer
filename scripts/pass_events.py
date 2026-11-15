@@ -20,11 +20,13 @@ import math
 import numpy as np
 
 HOLD_D = float(os.environ.get("HOLD_D", 0.75)); MARGIN = float(os.environ.get("MARGIN", 0.2))
-SEEN_GAP_S = float(os.environ.get("SEEN_GAP_S", 0.6)); PROB_GAP_S = float(os.environ.get("PROB_GAP_S", 1.8)); MIN_TRAVEL = float(os.environ.get("MIN_TRAVEL", 0.5))
-LONG_GAP_S = float(os.environ.get("LONG_GAP_S", 4.0))
+SEEN_GAP_S = float(os.environ.get("SEEN_GAP_S", 0.6)); PROB_GAP_S = float(os.environ.get("PROB_GAP_S", 1.5)); MIN_TRAVEL = float(os.environ.get("MIN_TRAVEL", 0.5))
+LONG_GAP_S = float(os.environ.get("LONG_GAP_S", 1.5))   # STRICT default: only passes where the ball is seen at both ends (set PROB_GAP_S=1.8 LONG_GAP_S=4 RT_GAP_S=1 for the old guessing mode)
+MAX_BH_S = 12.0     # no pass is faster than this many body-heights per second (about 20 m/s)
+HID_MIN_S = 0.5; HID_MIN_BH = 1.5; HID_V_FRAC = 0.35     # hidden-stretch plausibility: min hidden time, min jump (body heights), and the fraction of the needed speed the ball must show leaving / arriving
 CHALLENGE_MAX_S = float(os.environ.get("CHALLENGE_MAX_S", 1.2)); RESUME_S = float(os.environ.get("RESUME_S", 1.5))
 TOUCH_REL = float(os.environ.get("TOUCH_REL", 0.35))      # velocity change needed for a touch, as a share of the ball's speed
-RT_GAP_S = float(os.environ.get("RT_GAP_S", 1.0)); RT_NEAR = float(os.environ.get("RT_NEAR", 1.0))      # round trip: hidden at least this long, teammate within this many body-heights of where the ball reappears
+RT_GAP_S = float(os.environ.get("RT_GAP_S", 99)); RT_NEAR = float(os.environ.get("RT_NEAR", 1.0))      # round trip: hidden at least this long, teammate within this many body-heights of where the ball reappears
 DROP_TRAVEL = float(os.environ.get("DROP_TRAVEL", 0.1))      # handover with the ball moving less than this many body-heights = two players at one ball, not a pass
 TOUCH_SLOW = float(os.environ.get("TOUCH_SLOW", 22)); TOUCH_DV = float(os.environ.get("TOUCH_DV", 28))      # px per step (0.2 s)
 
@@ -61,7 +63,9 @@ def run(D, sfps=10.0, start_s=0.0):
             b = box(I["label"], tick)
             if b:
                 h = b[3] - b[1]
-                out.append((float(np.hypot(p[0] - (b[0] + b[2]) / 2, p[1] - (b[3] - 0.1 * h)) / h), I["label"], I["team"], h))
+                # distance to the FOOT BAND of the box (lower 30 %, full width): a very wide box (a player at the camera / cut by the frame edge) is not measured from its centre
+                dx = max(b[0] - p[0], 0.0, p[0] - b[2]); dy = max((b[3] - 0.3 * h) - p[1], 0.0, p[1] - (b[3] + 0.1 * h))
+                out.append((float(np.hypot(dx, dy) / h), I["label"], I["team"], h))
         return sorted(out)
 
     def near(k, d):                                                       # nearest tracked tick to k+d within 1 tick
@@ -145,6 +149,23 @@ def run(D, sfps=10.0, start_s=0.0):
         same_team = team[a[0]] == team[b[0]]
         if gap_s > (LONG_GAP_S if same_team else PROB_GAP_S):
             continue
+        # PLAUSIBILITY of a hidden stretch: a ball that jumps far while hidden must have been KICKED - it leaves the last seen point fast, or arrives fast.
+        # A ball that is rolling slowly before the gap and sits still after it is two different things (a boot / sock picked up later), not one pass.
+        if gap_s >= HID_MIN_S:
+            inr = [k for k in ks if a[2] <= k <= b[1]]                                   # the biggest jump between two consecutive tracked ticks in the stretch
+            jump = max(zip(inr, inr[1:]), key=lambda q: math.hypot(trk[q[0]][0] - trk[q[1]][0], trk[q[0]][1] - trk[q[1]][1]), default=None)
+            if jump is not None:
+                kl, kr = jump; pr = trk[kr]
+                hid_d = float(np.hypot(trk[kl][0] - pr[0], trk[kl][1] - pr[1])); hid_t = (kr - kl) / TPS
+                if hid_d >= HID_MIN_BH * h and hid_t >= HID_MIN_S * 0.5:
+                    req = hid_d / hid_t                                                      # px/s the ball needed while hidden
+                    if req > MAX_BH_S * min(h, float(np.median(list(hgt.values())))):
+                        continue                                                              # faster than any kick: two different objects, not one pass
+                    bk, ak = near(kl, -LAG), near(kr, LAG)
+                    v_dep = float(np.hypot(trk[kl][0] - trk[bk][0], trk[kl][1] - trk[bk][1])) / max((kl - bk) / TPS, 1e-3) if bk is not None else 0.0
+                    v_arr = float(np.hypot(trk[ak][0] - pr[0], trk[ak][1] - pr[1])) / max((ak - kr) / TPS, 1e-3) if ak is not None else 0.0
+                    if v_dep < HID_V_FRAC * req and v_arr < HID_V_FRAC * req:
+                        continue
         conf = "seen" if (gap_s <= SEEN_GAP_S and travel >= MIN_TRAVEL * h) else "probable"
         if (travel < DROP_TRAVEL * h and (b[1] - a[2]) <= 1) or ((b[1] - a[2]) / TPS < 0.2 and travel < 1.0 * h):
             continue                          # touches by different players <0.2 s apart without the ball travelling = one contact, not a pass
