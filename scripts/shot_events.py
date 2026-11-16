@@ -78,8 +78,11 @@ for gi, g in enumerate(goals):
         kind = ("probable goal" if probable else "goal") if dwell >= DWELL_S else ("probable shot on target" if probable else "shot on target, stopped (saved / blocked)")
         ev.append(dict(t=round(float(te), 2), kind=kind, goal=gi, shooter=shooter["label"] if shooter else "?", team=shooter["team"] if shooter else "?",
                        speed_bh_per_s=round(float(speed), 1), dwell_s=round(float(dwell), 2), kick_from=[round(float(X[i0])), round(float(Y[i0]))]))
-# ---- shots that did NOT reach the goal (wide, over, saved short, blocked, or cut off by the end of the clip): a fast ball heading straight at a goal mouth after a touch
-SHOT_SPEED = 3.5; ANGLE = 32.0; MAXD = 13.0; MIND = 1.5
+# ---- shots that did NOT reach the goal (wide, over, saved short, blocked, or cut off by the end of the clip): a fast ball
+# KICKED straight at a goal mouth, sustained for a real stretch - not a dribble or a casual pass that briefly points that way.
+# (A loose version of this rule, 32 deg / 3.5 bh/s / 0.15 s min, was flagging ordinary dribbling that just happened to face the
+# goal's general direction for a moment - confirmed by watching the frames: the shooter was dribbling away from goal, not at it.)
+SHOT_SPEED = 6.0; ANGLE = 15.0; MAXD = 9.0; MIND = 1.5; MIN_GRP_S = 0.5; MIN_NET_TOWARD = 2.5
 for gi, g in enumerate(goals):
     cx, cy = (g[0] + g[2]) / 2, (g[1] + g[3]) / 2
     flag = []
@@ -94,19 +97,23 @@ for gi, g in enumerate(goals):
         cosang = float(v @ to_g) / (np.hypot(*v) * np.hypot(*to_g) + 1e-9)
         if cosang >= math.cos(math.radians(ANGLE)):
             flag.append((T[i], sp, dg, i))
-    # group flagged moments (within 0.5 s of each other) into one attempt; it must last >= 0.2 s
+    # group flagged moments (within 0.5 s of each other) into one attempt; it must be sustained, not a one-frame fluke,
+    # and the ball must have actually closed real distance on the goal over the whole stretch (a kick, not noise)
     k_ = 0
     while k_ < len(flag):
         m_ = k_
         while m_ + 1 < len(flag) and flag[m_ + 1][0] - flag[m_][0] < 0.5:
             m_ += 1
         grp = flag[k_:m_ + 1]; k_ = m_ + 1
-        if grp[-1][0] - grp[0][0] < 0.15:
+        if grp[-1][0] - grp[0][0] < MIN_GRP_S:
+            continue
+        if grp[0][2] - grp[-1][2] < MIN_NET_TOWARD:               # net approach (start dist - end dist) too small over the whole stretch
             continue
         t0 = float(grp[0][0])
         if any(abs(e["t"] - t0) < 2.0 and e.get("goal") == gi for e in ev):
             continue                                           # already reported as a shot that reached the goal
-        sp = [q for q in spells if rowt(q["last"]) <= t0 + 0.2]; shooter = max(sp, key=lambda q: q["last"]) if sp else None
+        # shooter must have just touched the ball (a spell ending close to t0), not some stale earlier possession
+        sp = [q for q in spells if t0 - 0.4 <= rowt(q["last"]) <= t0 + 0.2]; shooter = max(sp, key=lambda q: q["last"]) if sp else None
         i1 = grp[-1][3]; end_d = grp[-1][2]
         ev.append(dict(t=round(t0, 2), kind="shot off target / not on goal" if end_d > 1.0 else "shot (cut off before the goal)", goal=gi, shooter=shooter["label"] if shooter else "?",
                        team=shooter["team"] if shooter else "?", speed_bh_per_s=round(float(max(q[1] for q in grp)), 1), dwell_s=0.0, kick_from=[round(float(X[grp[0][3]])), round(float(Y[grp[0][3]]))]))
