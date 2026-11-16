@@ -48,8 +48,11 @@ def Qmat(q):
 HI = os.environ.get("BK_HI") == "1"           # high-rate ball file (ball_hi.jsonl): one step = a few video frames, parameters are rescaled from the 0.2 s defaults
 if HI:
     _S = float(os.environ.get("BK_STEP_S", 0.04)) / 0.2                      # step length relative to 0.2 s
+    # MIN_CONF=0.1 (not the 0.5 legacy default): ball_hi.jsonl candidates already passed the ball-vs-boot verifier in ball_tiles_hi.py,
+    # so a low detector score here is usually a blurred/in-flight ball, not a boot - the 0.5 floor was dropping real flight-path candidates
+    # (confirmed on a verifier-backed clip: 60% -> 63% ball steps tracked, one more real pass recovered, no new false events).
     CFG.update(Q_ACC=max(3.0, 22.0 * _S ** 0.5 * _S ** 0.5 * 4), GATE0=max(18.0, 70.0 * _S * 1.4), GATE_GROW=45.0 * _S + 4.0, CONFIRM_DIST=90.0 * _S + 6.0,
-               MAX_MISS=int(round(5 / _S)), INTERP_MAX_GAP=int(round(1.5 / _S)), COAST_DECAY=0.80 ** _S)
+               MAX_MISS=int(round(5 / _S)), INTERP_MAX_GAP=int(round(1.5 / _S)), COAST_DECAY=0.80 ** _S, MIN_CONF=0.1)
     for k in list(CFG):
         v = os.environ.get("BK_" + k)
         if v is not None:
