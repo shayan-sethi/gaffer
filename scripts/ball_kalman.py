@@ -51,7 +51,11 @@ if HI:
     # MIN_CONF=0.1 (not the 0.5 legacy default): ball_hi.jsonl candidates already passed the ball-vs-boot verifier in ball_tiles_hi.py,
     # so a low detector score here is usually a blurred/in-flight ball, not a boot - the 0.5 floor was dropping real flight-path candidates
     # (confirmed on a verifier-backed clip: 60% -> 63% ball steps tracked, one more real pass recovered, no new false events).
-    CFG.update(Q_ACC=max(3.0, 22.0 * _S ** 0.5 * _S ** 0.5 * 4), GATE0=max(18.0, 70.0 * _S * 1.4), GATE_GROW=45.0 * _S + 4.0, CONFIRM_DIST=90.0 * _S + 6.0,
+    # CONFIRM_DIST widened past the formula's 24 px/step: that gate decides whether a candidate can START a new track after the ball
+    # was lost, and a shot or a hard clearance moves 40+ px/step at this rate - exactly the case where the old gate rejected the ball
+    # re-emerging from a goalmouth scramble (confirmed on the same clip: recovers a real post-shot clearance, and on the one event it
+    # changes elsewhere, a split segment turns into one continuous read - fewer false 'turnover's from an artificial gap, not more).
+    CFG.update(Q_ACC=max(3.0, 22.0 * _S ** 0.5 * _S ** 0.5 * 4), GATE0=max(18.0, 70.0 * _S * 1.4), GATE_GROW=45.0 * _S + 4.0, CONFIRM_DIST=55.0,
                MAX_MISS=int(round(5 / _S)), INTERP_MAX_GAP=int(round(1.5 / _S)), COAST_DECAY=0.80 ** _S, MIN_CONF=0.1)
     for k in list(CFG):
         v = os.environ.get("BK_" + k)
