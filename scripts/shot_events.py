@@ -117,8 +117,48 @@ for gi, g in enumerate(goals):
         i1 = grp[-1][3]; end_d = grp[-1][2]
         ev.append(dict(t=round(t0, 2), kind="shot off target / not on goal" if end_d > 1.0 else "shot (cut off before the goal)", goal=gi, shooter=shooter["label"] if shooter else "?",
                        team=shooter["team"] if shooter else "?", speed_bh_per_s=round(float(max(q[1] for q in grp)), 1), dwell_s=0.0, kick_from=[round(float(X[grp[0][3]])), round(float(Y[grp[0][3]]))]))
+
+# ---- GOALMOUTH SCRAMBLE: the ball itself is often invisible here (buried under players), so don't wait for a ball-track signal at
+# all - use what we DO fully trust, the player positions. Several players from BOTH teams packed tight around one goal, sustained,
+# is itself the event (a shot, a block, a goal-line scramble) even when the ball was never seen entering or leaving it.
+CROWD_R = 1.1; CROWD_MIN_S = 0.6; CROWD_MIN_EACH = 2
+rows_ = sorted({int(r) for I in ids.values() for r in I["rows"]})
+for gi, g in enumerate(goals):
+    cx, cy = (g[0] + g[2]) / 2, (g[1] + g[3]) / 2
+    near_by_row = {}
+    for row in rows_:
+        near = []
+        for I in ids.values():
+            b = I["rows"].get(str(row))
+            if not b:
+                continue
+            fx, fy = (b[0] + b[2]) / 2, b[3]
+            if math.hypot(fx - cx, fy - cy) <= CROWD_R * BH:
+                near.append(I)
+        by_team = {}
+        for I in near:
+            by_team.setdefault(I.get("team", "?"), 0); by_team[I.get("team", "?")] += 1
+        crowded = len(near) >= 3 and sum(1 for v in by_team.values() if v >= 1) >= 2 and max(by_team.values(), default=0) < len(near)
+        near_by_row[row] = (crowded, rowt(row))
+    crows = [row for row in rows_ if near_by_row[row][0]]                 # crowded rows only; group with a gap tolerance so one
+    k_ = 0                                                                 # missed/occluded row in the middle doesn't split one scramble into two
+    while k_ < len(crows):
+        k0 = k_
+        while k_ + 1 < len(crows) and crows[k_ + 1] - crows[k_] <= 4:
+            k_ += 1
+        t0, t1 = near_by_row[crows[k0]][1], near_by_row[crows[k_]][1]; k_ += 1
+        if t1 - t0 < CROWD_MIN_S:
+            continue
+        if any(abs(e["t"] - t0) < 2.5 and e.get("goal") == gi for e in ev):
+            continue                                           # already reported some other way (a clean shot/goal)
+        sp = [q for q in spells if t0 - 1.5 <= rowt(q["last"]) <= t0 + 0.3]; shooter = max(sp, key=lambda q: q["last"]) if sp else None
+        ev.append(dict(t=round(t0, 2), kind="goalmouth scramble (ball not clearly seen - possible shot/block/goal-line chance)", goal=gi,
+                       shooter=shooter["label"] if shooter else "?", team=shooter["team"] if shooter else "?", speed_bh_per_s=None, dwell_s=round(t1 - t0, 2), kick_from=None))
 ev.sort(key=lambda e: e["t"])
 lines = [f"{len(ev)} shot(s) at the goals ({sum(e['kind'] in ('goal', 'probable goal') for e in ev)} goals); body height {BH:.0f} px"]
 for e in ev:
-    lines.append(f"  {e['t']:5.1f}s  {e['kind']:<42} by {e['shooter']}  (closing speed {e['speed_bh_per_s']} body-heights/s, in the goal {e['dwell_s']} s)")
+    if e["speed_bh_per_s"] is None:
+        lines.append(f"  {e['t']:5.1f}s  {e['kind']:<42} by {e['shooter']}  (crowd at the goal for {e['dwell_s']} s)")
+    else:
+        lines.append(f"  {e['t']:5.1f}s  {e['kind']:<42} by {e['shooter']}  (closing speed {e['speed_bh_per_s']} body-heights/s, in the goal {e['dwell_s']} s)")
 json.dump(ev, open(D / "shot_events.json", "w"), indent=1); open(D / "shot_events.txt", "w").write("\n".join(lines)); print("\n".join(lines))
