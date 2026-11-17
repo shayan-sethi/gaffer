@@ -39,8 +39,22 @@ for l in labels:
             if not (ox + win < x1 - 40 or ox > x2 + 40 or oy + win < y1 - 40 or oy > y2 + 40):
                 continue
             cv2.imwrite(str(OUT / "ds" / "images" / "train" / f"{l['i']:04d}_neg.jpg"), im[oy:oy + win, ox:ox + win]); open(OUT / "ds" / "labels" / "train" / f"{l['i']:04d}_neg.txt", "w").write(""); break
+n_hn = 0
+hn_dir = os.environ.get("HARD_NEG_DIR")                  # extra "leg/boot, no ball nearby" images (ball_hard_negatives.py) - plain windows, no label
+if hn_dir and Path(hn_dir).exists():
+    for p in Path(hn_dir).glob("*.jpg"):
+        im = cv2.imread(str(p))
+        if im is None or min(im.shape[:2]) < 640:
+            continue
+        H, W = im.shape[:2]
+        for _ in range(2):                                # a couple of random 640 windows per source image, like the other negatives
+            ox, oy = random.randint(0, W - 640), random.randint(0, H - 640)
+            name = f"hn_{p.stem}_{ox}_{oy}"
+            cv2.imwrite(str(OUT / "ds" / "images" / "train" / f"{name}.jpg"), im[oy:oy + 640, ox:ox + 640])
+            open(OUT / "ds" / "labels" / "train" / f"{name}.txt", "w").write("")
+            n_hn += 1; n_tr += 1
 open(OUT / "data.yaml", "w").write(f"path: {(OUT / 'ds').resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames:\n  0: ball\n")
-print(f"dataset: {n_tr} train images, {n_va} val images", flush=True)
+print(f"dataset: {n_tr} train images ({n_hn} hard negatives), {n_va} val images", flush=True)
 sys.path.insert(0, str(Path(__file__).resolve().parent)); import device
 from ultralytics import YOLO
 base = os.environ.get("BASE", r".local_data/models/football-ball-detection.pt")
