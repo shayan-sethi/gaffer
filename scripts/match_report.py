@@ -76,8 +76,8 @@ for l in order:
         passes_made=sum(1 for e in ev if e["frm"] == l and e["kind"] == "pass"),
         passes_received=sum(1 for e in ev if e["to"] == l and e["kind"] == "pass"),
         passes_made_seen=sum(1 for e in ev if e["frm"] == l and e["kind"] == "pass" and e["confidence"] == "seen"),
-        lost_to_opponent=sum(1 for e in ev if e["frm"] == l and e["kind"] == "turnover"),
-        won_from_opponent=sum(1 for e in ev if e["to"] == l and e["kind"] == "turnover"))
+        lost_to_opponent=sum(1 for e in ev if e["frm"] == l and e["kind"] in ("turnover", "interception")),
+        won_from_opponent=sum(1 for e in ev if e["to"] == l and e["kind"] in ("turnover", "interception")))
 
 team = {}
 for tm in ("W", "B"):

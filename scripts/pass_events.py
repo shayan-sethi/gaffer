@@ -28,6 +28,9 @@ CHALLENGE_MAX_S = float(os.environ.get("CHALLENGE_MAX_S", 1.2)); RESUME_S = floa
 TOUCH_REL = float(os.environ.get("TOUCH_REL", 0.35))      # velocity change needed for a touch, as a share of the ball's speed
 RT_GAP_S = float(os.environ.get("RT_GAP_S", 99)); RT_NEAR = float(os.environ.get("RT_NEAR", 1.0))      # round trip: hidden at least this long, teammate within this many body-heights of where the ball reappears
 DROP_TRAVEL = float(os.environ.get("DROP_TRAVEL", 0.1))      # handover with the ball moving less than this many body-heights = two players at one ball, not a pass
+INTERCEPT_D = float(os.environ.get("INTERCEPT_D", 2.0))      # a turnover where a TEAMMATE of the passer was also this close (body-heights) to the ball at the
+                                                               # moment the opponent took it: the pass had a plausible intended target, so it's an INTERCEPTION,
+                                                               # not a plain dispossession (lost in a duel / loose ball, nobody else of that team in the area)
 TOUCH_SLOW = float(os.environ.get("TOUCH_SLOW", 22)); TOUCH_DV = float(os.environ.get("TOUCH_DV", 28))      # px per step (0.2 s)
 
 
@@ -169,7 +172,15 @@ def run(D, sfps=10.0, start_s=0.0):
         conf = "seen" if (gap_s <= SEEN_GAP_S and travel >= MIN_TRAVEL * h) else "probable"
         if (travel < DROP_TRAVEL * h and (b[1] - a[2]) <= 1) or ((b[1] - a[2]) / TPS < 0.2 and travel < 1.0 * h):
             continue                          # touches by different players <0.2 s apart without the ball travelling = one contact, not a pass
-        events.append(dict(row=rowof(b[1]), t=round(start_s + b[1] / TPS, 2), kind="pass" if same_team else "turnover", team=team[a[0]], frm=a[0], to=b[0],
+        kind = "pass" if same_team else "turnover"
+        intended = None
+        if not same_team:
+            # was a TEAMMATE of the passer also near the ball where the opponent won it? that suggests a real pass with a target,
+            # cut out before it arrived - an interception - rather than a loose ball / dribble lost with nobody else of that team around
+            mates = [r for r in rank(b[1], trk[b[1]]) if r[2] == team[a[0]] and r[1] != a[0]]
+            if mates and mates[0][0] <= INTERCEPT_D:
+                kind = "interception"; intended = mates[0][1]
+        events.append(dict(row=rowof(b[1]), t=round(start_s + b[1] / TPS, 2), kind=kind, team=team[a[0]], frm=a[0], to=b[0], intended=intended,
                            gap_s=round(gap_s, 1), ball_travel_px=round(travel), frm_row=rowof(a[2]), confidence=conf))
     events.sort(key=lambda e: e["t"])
     return events
@@ -179,10 +190,11 @@ if __name__ == "__main__":
     D = sys.argv[1]; sf = float(sys.argv[2]) if len(sys.argv) > 2 else 10.0; st = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
     ev = run(D, sf, st)
     json.dump(ev, open(Path(D) / "pass_events.json", "w"), indent=1)
-    n = {k: sum(1 for e in ev if e["kind"] == k) for k in ("pass", "turnover")}
-    print(f"{len(ev)} events: {n['pass']} passes, {n['turnover']} turnovers | seen {sum(e['confidence'] == 'seen' for e in ev)}, probable {sum(e['confidence'] == 'probable' for e in ev)}")
+    n = {k: sum(1 for e in ev if e["kind"] == k) for k in ("pass", "turnover", "interception")}
+    print(f"{len(ev)} events: {n['pass']} passes, {n['turnover']} turnovers ({n['interception']} interceptions) | seen {sum(e['confidence'] == 'seen' for e in ev)}, probable {sum(e['confidence'] == 'probable' for e in ev)}")
     for e in ev:
-        print(f"  {e['t'] - st:5.1f}s  {e['kind']:9s} {e['frm']:>3s} -> {e['to']:<3s}  {e['confidence']:8s} hidden {e['gap_s']} s, ball moved {e['ball_travel_px']} px")
+        tgt = f"  (looked meant for {e['intended']})" if e.get("intended") else ""
+        print(f"  {e['t'] - st:5.1f}s  {e['kind']:12s} {e['frm']:>3s} -> {e['to']:<3s}  {e['confidence']:8s} hidden {e['gap_s']} s, ball moved {e['ball_travel_px']} px{tgt}")
     br = [(a["t"] - st, a["to"], b["frm"]) for a, b in zip(ev, ev[1:]) if a["to"] != b["frm"]]
     if br:
         print("possession chain breaks (a receiver who never passes on, or a passer who never received - something in between was missed):")

@@ -70,7 +70,7 @@ for r in range(N):
         cv2.putText(im, txt, (x0, y0_), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 0), 9); cv2.putText(im, txt, (x0, y0_), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 215, 255) if goal else (255, 255, 255), 4)
     done = [e for e in ev if e["t"] <= t]
     shots_done = [e for e in shots if e["t"] <= t]
-    tally = f"t={t:4.1f}s   passes so far: {sum(e['kind'] == 'pass' for e in done)}" + (f"   turnovers {sum(e['kind'] == 'turnover' for e in done)}" if any(I['team'] in COL for I in ids.values()) else "") + (f"   shots {len(shots_done)}  goals {sum(e['kind'] in ('goal', 'probable goal') for e in shots_done)}" if HAS_SHOTS else "")
+    tally = f"t={t:4.1f}s   passes so far: {sum(e['kind'] == 'pass' for e in done)}" + (f"   turnovers {sum(e['kind'] in ('turnover', 'interception') for e in done)} ({sum(e['kind'] == 'interception' for e in done)} intercepted)" if any(I['team'] in COL for I in ids.values()) else "") + (f"   shots {len(shots_done)}  goals {sum(e['kind'] in ('goal', 'probable goal') for e in shots_done)}" if HAS_SHOTS else "")
     cv2.putText(im, tally, (14, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 5); cv2.putText(im, tally, (14, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
     vw.write(cv2.resize(im, (int(W * S), int((Y1 - Y0) * S))))
 vw.release(); print("wrote", OUTF)

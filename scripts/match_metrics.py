@@ -41,7 +41,7 @@ with open(D / "match_metrics_teams.csv", "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=["team"] + list(next(iter(teams.values())))); w.writeheader()
     for t, v in teams.items():
         w.writerow(dict(team=t, **v))
-meta = dict(clip_seconds=round(dur, 1), ball_clearly_seen_pct=round(100 * seen / max(1, len(ball))), passes=sum(e["kind"] == "pass" for e in ev), turnovers=sum(e["kind"] == "turnover" for e in ev), shots=len(shots),
+meta = dict(clip_seconds=round(dur, 1), ball_clearly_seen_pct=round(100 * seen / max(1, len(ball))), passes=sum(e["kind"] == "pass" for e in ev), turnovers=sum(e["kind"] in ("turnover", "interception") for e in ev), shots=len(shots),
             goals=sum(s["kind"] in ("goal", "probable goal") for s in shots))
 json.dump(dict(clip=meta, teams=teams, players=rows), open(D / "match_metrics.json", "w"), indent=1)
 print(json.dumps(meta)); print(json.dumps(teams, indent=1))
