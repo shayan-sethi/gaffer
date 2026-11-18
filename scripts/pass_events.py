@@ -31,6 +31,8 @@ DROP_TRAVEL = float(os.environ.get("DROP_TRAVEL", 0.1))      # handover with the
 INTERCEPT_D = float(os.environ.get("INTERCEPT_D", 2.0))      # a turnover where a TEAMMATE of the passer was also this close (body-heights) to the ball at the
                                                                # moment the opponent took it: the pass had a plausible intended target, so it's an INTERCEPTION,
                                                                # not a plain dispossession (lost in a duel / loose ball, nobody else of that team in the area)
+INTERCEPT_MIN_TRAVEL = float(os.environ.get("INTERCEPT_MIN_TRAVEL", 1.5))   # the ball must travel at least this many body-heights for it to have BEEN a
+                                                               # pass at all - below this it's a direct, static duel for the same spot, never an interception
 TOUCH_SLOW = float(os.environ.get("TOUCH_SLOW", 22)); TOUCH_DV = float(os.environ.get("TOUCH_DV", 28))      # px per step (0.2 s)
 
 
@@ -174,9 +176,12 @@ def run(D, sfps=10.0, start_s=0.0):
             continue                          # touches by different players <0.2 s apart without the ball travelling = one contact, not a pass
         kind = "pass" if same_team else "turnover"
         intended = None
-        if not same_team:
+        if not same_team and travel >= INTERCEPT_MIN_TRAVEL * h:
             # was a TEAMMATE of the passer also near the ball where the opponent won it? that suggests a real pass with a target,
-            # cut out before it arrived - an interception - rather than a loose ball / dribble lost with nobody else of that team around
+            # cut out before it arrived - an interception - rather than a loose ball / dribble lost with nobody else of that team around.
+            # the ball must have actually TRAVELLED first: a near-zero-distance handover is two players fighting over the same spot
+            # (a tackle / 50-50 ball), not a pass in flight, whatever else happens to be standing nearby (confirmed by watching the
+            # frames of a 41px-travel case the proximity-only version wrongly called an interception - a direct, static duel).
             mates = [r for r in rank(b[1], trk[b[1]]) if r[2] == team[a[0]] and r[1] != a[0]]
             if mates and mates[0][0] <= INTERCEPT_D:
                 kind = "interception"; intended = mates[0][1]
