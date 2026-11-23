@@ -53,7 +53,9 @@ def add_sam2_to_path():
 
 
 def sam2_checkpoint():
-    p = ROOT / ".local_data" / "ext" / "sam2_ckpt" / "sam2.1_hiera_small.pt"
+    # base_plus (not small): tested head-to-head on real footage and confirmed by eye - same wall-clock time on this laptop's
+    # 4 GB GPU, but noticeably better at holding onto distant/small players (one went from missing 134/375 frames to 16/375).
+    p = ROOT / ".local_data" / "ext" / "sam2_ckpt" / "sam2.1_hiera_base_plus.pt"
     if not p.exists():
         sys.exit(f"missing {p}: run  bash scripts/get_weights.sh")
     return str(p)

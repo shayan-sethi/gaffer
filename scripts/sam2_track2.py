@@ -125,7 +125,7 @@ ref = {oi: colour(SEED, b) for oi, b in enumerate(seeds)}; ref_h = {oi: b[3] - b
 # when a bib-wearer shows up that no identity explains for two chunks in a row (SAM 2 cannot add objects after tracking has started).
 pending_clean = []; SPARE = max(0, min(2, EXPECT - n)) if (EXPECT and os.environ.get("SPAWN") == "1") else 0; NT = n + SPARE; live = list(range(n)); active = set(range(n)); orph = []
 dev = device.pick_device(); print("device:", dev, flush=True)
-pred = build_sam2_video_predictor("configs/sam2.1/sam2.1_hiera_s.yaml", device.sam2_checkpoint(), device=dev)
+pred = build_sam2_video_predictor(os.environ.get("SAM2_CFG", "configs/sam2.1/sam2.1_hiera_b+.yaml"), os.environ.get("SAM2_CKPT") or device.sam2_checkpoint(), device=dev)
 res, log = {}, []
 
 
