@@ -50,7 +50,8 @@ if not gaps:
     sys.exit(0)
 
 dev = device.pick_device()
-pred = build_sam2_video_predictor("configs/sam2.1/sam2.1_hiera_s.yaml", device.sam2_checkpoint(), device=dev)
+import os
+pred = build_sam2_video_predictor(os.environ.get("SAM2_CFG", "configs/sam2.1/sam2.1_hiera_b+.yaml"), os.environ.get("SAM2_CKPT") or device.sam2_checkpoint(), device=dev)   # same config as sam2_track2.py: the default checkpoint is base_plus
 results = {}
 with torch.inference_mode(), device.autocast(dev):
     st = pred.init_state(video_path=str(FR), offload_video_to_cpu=True, offload_state_to_cpu="1")

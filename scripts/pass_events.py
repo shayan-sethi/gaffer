@@ -41,8 +41,9 @@ def run(D, sfps=10.0, start_s=0.0):
     interpolated between their own (10 per second) rows. Thresholds are in seconds / body-heights / px per 0.2 s, so both rates behave alike."""
     D = Path(D)
     ids = json.load(open(D / "identities.json"))
-    raw = [(float(r["t"]), float(r["x"]), float(r["y"])) for r in csv.DictReader(open(D / "ball_track.csv")) if r["x"] != "" and r["source"] in ("det", "interp")]
-    allt = [float(r["t"]) for r in csv.DictReader(open(D / "ball_track.csv"))]
+    BF = os.environ.get("BALL_FILE", "ball_track.csv"); BS = tuple(os.environ.get("BALL_SOURCES", "det,interp").split(","))   # ball_track_bridged.csv + sam2_bridge = SAM 2-bridged gaps (experimental)
+    raw = [(float(r["t"]), float(r["x"]), float(r["y"])) for r in csv.DictReader(open(D / BF)) if r["x"] != "" and r["source"] in BS]
+    allt = [float(r["t"]) for r in csv.DictReader(open(D / BF))]
     if len(raw) < 2:
         return []
     dts = np.diff(sorted(set(allt))); TPS = 1.0 / float(np.median(dts)) if len(dts) else 5.0
