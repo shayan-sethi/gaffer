@@ -27,7 +27,10 @@ def pick_device():
 
 def autocast(dev):
     import torch
-    return torch.autocast("cuda", dtype=torch.bfloat16) if dev == "cuda" else contextlib.nullcontext()
+    # bf16 needs an Ampere (compute capability 8.x) or newer card; a T4 (Colab free tier) is 7.5 and would only emulate it, so run plain fp32 there
+    if dev == "cuda" and torch.cuda.get_device_capability()[0] >= 8:
+        return torch.autocast("cuda", dtype=torch.bfloat16)
+    return contextlib.nullcontext()
 
 
 def yolo_device():
