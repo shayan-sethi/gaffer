@@ -17,6 +17,7 @@ stamp() { echo "[$(date +%H:%M:%S)] $1"; }
 rm -rf "$D"; mkdir -p "$D"
 stamp "1/7 detect people"; Y1=$Y1 IMGSZ=1920 $PY scripts/clip_tiles_detect.py "$V" $D $START $SECS $STRIDE $Y0 1920 240 2>&1 | grep -E "done|Traceback|Error" || true
 [ -s $D/dets.jsonl ] || { echo "FAILED: no detections written"; exit 1; }
+$PY scripts/filter_oversize.py $D   # drop boxes far taller than a player (camera operator / bystander beside the camera); automatic, scale-free
 N=$(wc -l < $D/dets.jsonl | tr -d ' '); SF=$($PY -c "import json;m=json.load(open('$D/meta.json'));print(m['fps']/m['stride'])")
 $PY -c "import json;m=json.load(open('$D/meta.json'));m['band_y1']=$Y1;json.dump(m,open('$D/meta.json','w'))"
 stamp "   $N rows at $SF rows/s"

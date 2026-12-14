@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>Gaffer demo - Eltham excerpt</title>
+<style>body{font:15px system-ui;max-width:980px;margin:24px auto;padding:0 16px;color:#1b1b1b}video,img{width:100%;border-radius:6px}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:4px 10px;text-align:left}.note{background:#fff7e0;border-left:4px solid #f2a900;padding:8px 12px;margin:12px 0}.k{display:flex;gap:14px;flex-wrap:wrap}.k div{flex:1;min-width:180px;background:#f3f5f7;border-radius:6px;padding:10px}.k b{font-size:22px;display:block}</style>
+<h1>Gaffer: one fixed camera in, player tracking out</h1>
+<p>20-second excerpt of live 7-a-side play at Eltham (single fixed camera, no manual labelling). Twelve players found and followed, teams from bib colour, ball path drawn.</p>
+<video src="eltham_play_20s.webm" controls loop muted></video>
+<div class=note><b>Honest note:</b> this is the best-tracked part of a 90 s run. Identity quality is best near the start and gets weaker over time as tracks drift, so a full match has to be processed in short chunks. The ball is sometimes lost on the far side of the pitch. Pass counts are not shown because they are not reliable yet.</div>
+<h2>Where each team played</h2><img src="heatmaps.png">
+<h2>How complete the tracking is</h2>
+<table><tr><th>Player</th><th>Team</th><th>Found in this 20 s</th><th>Found over full 90 s</th></tr><tr><td>R1</td><td>Red</td><td>90%</td><td>75%</td></tr><tr><td>R2</td><td>Red</td><td>98%</td><td>99%</td></tr><tr><td>R3</td><td>Red</td><td>98%</td><td>50%</td></tr><tr><td>R4</td><td>Red</td><td>90%</td><td>82%</td></tr><tr><td>R5</td><td>Red</td><td>100%</td><td>100%</td></tr><tr><td>R6</td><td>Red</td><td>98%</td><td>91%</td></tr><tr><td>Y1</td><td>Yellow</td><td>68%</td><td>57%</td></tr><tr><td>Y2</td><td>Yellow</td><td>100%</td><td>87%</td></tr><tr><td>Y3</td><td>Yellow</td><td>62%</td><td>61%</td></tr><tr><td>Y4</td><td>Yellow</td><td>89%</td><td>89%</td></tr><tr><td>Y5</td><td>Yellow</td><td>83%</td><td>47%</td></tr><tr><td>Y6</td><td>Yellow</td><td>56%</td><td>90%</td></tr></table>
+<p style="font-size:13px;color:#555">"Found" = share of sampled frames with a tracked box. This is coverage, not a hand-checked accuracy score; that check is the next step.</p>
+<h2>What it costs to run</h2>
+<div class=k><div><b>5.8x</b>real time on one rented RTX 4090 (90 s took 8 min 41 s)</div><div><b>~$3.50 to $5</b>GPU cost per 40 to 50 minute match, today</div><div><b>3 venues</b>tested so far (Tolworth, Turflo, Eltham); same settings, no per-clip tuning</div></div>

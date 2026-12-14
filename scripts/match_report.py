@@ -22,8 +22,10 @@ OUT = D / "report"
 (OUT / "players").mkdir(parents=True, exist_ok=True)
 meta = json.load(open(D / "meta.json")); ids = json.load(open(D / "identities.json"))
 ev = json.load(open(D / "pass_events.json")); spells = json.load(open(D / "pass_spells.json"))
-TEAMNAME = {"W": os.environ.get("NAME_W", "Pink bibs"), "B": os.environ.get("NAME_B", "No bibs")}
-TCOL = {"W": "#ff5fa8", "B": "#4aa8ff"}
+TEAMNAME = {"W": os.environ.get("NAME_W", "Pink bibs"), "B": os.environ.get("NAME_B", "No bibs"),
+            "Y": os.environ.get("NAME_Y", "Yellow bibs"), "R": os.environ.get("NAME_R", "Red bibs")}
+TCOL = {"W": "#ff5fa8", "B": "#4aa8ff", "Y": "#f2c200", "R": "#e5383b"}
+TEAMS = sorted({I["team"] for I in ids.values()})
 trk = {}
 for r in csv.DictReader(open(D / "ball_track.csv")):
     if r["x"] != "":
@@ -35,7 +37,7 @@ cap = cv2.VideoCapture(meta["video"]); cap.set(1, rows_frames[NR // 2]); ok, bg 
 Y0 = int(os.environ.get("CROP_Y0", 380)); bg = bg[Y0:, :]
 
 lab = {I["label"]: I for I in ids.values()}
-order = sorted(lab, key=lambda l: (lab[l]["team"] != "W", l))
+order = sorted(lab, key=lambda l: (TEAMS.index(lab[l]["team"]), l))
 
 
 def sm(v, w=5):
@@ -80,7 +82,7 @@ for l in order:
         won_from_opponent=sum(1 for e in ev if e["to"] == l and e["kind"] in ("turnover", "interception")))
 
 team = {}
-for tm in ("W", "B"):
+for tm in TEAMS:
     L = [l for l in order if lab[l]["team"] == tm]
     team[tm] = dict(name=TEAMNAME[tm], players=len(L), passes=sum(stats[l]["passes_made"] for l in L),
                     passes_seen=sum(stats[l]["passes_made_seen"] for l in L), balls_lost=sum(stats[l]["lost_to_opponent"] for l in L),
