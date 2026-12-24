@@ -7,7 +7,7 @@ import sys, json, csv, random, glob, os
 import numpy as np, cv2
 from pathlib import Path
 OUT = Path(sys.argv[1]); NTP = int(sys.argv[2]) if len(sys.argv) > 2 else 3000; NVP = int(sys.argv[3]) if len(sys.argv) > 3 else 400
-RUNS = Path("C:/Users/Shayan Sethi/gaffer/.local_data/runs"); VIDEO = None
+RUNS = Path(__file__).resolve().parents[1] / ".local_data" / "runs"; VIDEO = None
 HOLD = (63200, 65550); VAL_RUN = "fresh_3100"; SKIP = {"norm_2478"}
 TW, TH, Y0 = 1024, 576, 560
 random.seed(7)

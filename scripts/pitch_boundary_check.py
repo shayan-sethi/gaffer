@@ -15,6 +15,8 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 import sports.configs.soccer as pitch_cfg
+import os
+SCRATCH = os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")), ".local_data", "scratch"); os.makedirs(SCRATCH, exist_ok=True)
 
 MATCH_ID = sys.argv[1]
 DB_PATH = r".local_data/gaffer_test.db"
@@ -130,7 +132,7 @@ def main():
     n_excluded = sum(1 for r in results.values() if not r["is_player"])
     print(f"\n{n_excluded} excluded, {len(results) - n_excluded} kept as real players")
 
-    out_path = r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\pitch_boundary_results.json"
+    out_path = os.path.join(SCRATCH, "pitch_boundary_results.json")
     with open(out_path, "w") as f:
         json.dump(results, f, indent=2)
     print(f"\nsaved to {out_path}")

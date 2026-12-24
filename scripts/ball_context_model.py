@@ -5,7 +5,7 @@ last/next known ball + the tracked players, compare: linear interpolation, neare
 import sys, json, csv, bisect, random, collections
 import numpy as np, torch, torch.nn as nn
 from pathlib import Path
-RUNS = Path("C:/Users/Shayan Sethi/gaffer/.local_data/runs"); EPOCHS = int(sys.argv[1]) if len(sys.argv) > 1 else 80
+RUNS = Path(__file__).resolve().parents[1] / ".local_data" / "runs"; EPOCHS = int(sys.argv[1]) if len(sys.argv) > 1 else 80
 import os
 L1 = os.environ.get('LOSS') == 'l1'; LR = float(os.environ.get('LR', 2e-3))
 HOLD = (63200, 65550); MAXP = 16; FPS = 25

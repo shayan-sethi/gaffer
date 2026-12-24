@@ -17,7 +17,8 @@ import bisect
 from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, "backend")
-sys.path.insert(0, r"C:\Users\Shayan Sethi\.cache\torch\hub\baudm_parseq_main")
+import os
+sys.path.insert(0, os.path.expanduser("~/.cache/torch/hub/baudm_parseq_main"))
 
 import cv2
 import numpy as np
@@ -27,6 +28,7 @@ from sports.common.team import TeamClassifier
 from app.cv.tracker import TrackedObject
 from app.cv.events import EventDetector
 from app.cv.calibration import PitchCalibration
+SCRATCH = os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")), ".local_data", "scratch"); os.makedirs(SCRATCH, exist_ok=True)
 
 MATCH_ID = sys.argv[1]
 PICKLE_PATH = sys.argv[2]
@@ -137,7 +139,7 @@ def main():
     for tid in excluded:
         raw_tracks[str(tid)]["team"] = "REFEREE"
 
-    with open(r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\siglip_team_assignment.json", "w") as f:
+    with open(os.path.join(SCRATCH, "siglip_team_assignment.json"), "w") as f:
         json.dump({
             "excluded": sorted(excluded),
             "included_home": sorted([t for t in included if track_cluster[t] == 0]),

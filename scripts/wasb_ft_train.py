@@ -9,7 +9,7 @@ from omegaconf import OmegaConf
 DATA, OUT = Path(sys.argv[1]), Path(sys.argv[2]); EP = int(sys.argv[3]) if len(sys.argv) > 3 else 8
 BS = int(sys.argv[4]) if len(sys.argv) > 4 else 4; LR = float(sys.argv[5]) if len(sys.argv) > 5 else 1e-4
 OUT.mkdir(parents=True, exist_ok=True)
-SRC = "C:/Users/Shayan Sethi/gaffer/.local_data/ext/wasb_src/src"; W0 = "C:/Users/Shayan Sethi/gaffer/.local_data/ext/wasb_weights/wasb_soccer_best.pth.tar"
+EXT = Path(__file__).resolve().parents[1] / ".local_data" / "ext"; SRC = str(EXT / "wasb_src" / "src"); W0 = str(EXT / "wasb_weights" / "wasb_soccer_best.pth.tar")
 spec = importlib.util.spec_from_file_location("hrnet", SRC + "/models/hrnet.py"); hr = importlib.util.module_from_spec(spec); spec.loader.exec_module(hr)
 m = hr.HRNet(OmegaConf.load(SRC + "/configs/model/wasb.yaml")); m.load_state_dict(torch.load(W0, map_location="cpu", weights_only=True)["model_state_dict"]); m = m.cuda()
 mean = np.array([0.485, 0.456, 0.406], np.float32); std = np.array([0.229, 0.224, 0.225], np.float32)

@@ -16,12 +16,14 @@ import json
 import sqlite3
 from collections import Counter, defaultdict
 
-sys.path.insert(0, r"C:\Users\Shayan Sethi\.cache\torch\hub\baudm_parseq_main")
+import os
+sys.path.insert(0, os.path.expanduser("~/.cache/torch/hub/baudm_parseq_main"))
 import torch
 import cv2
 from PIL import Image
 from strhub.models.parseq.system import PARSeq
 from strhub.data.module import SceneTextDataModule
+SCRATCH = os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")), ".local_data", "scratch"); os.makedirs(SCRATCH, exist_ok=True)
 
 MATCH_ID = "073a9f18-b3cd-4658-9a75-f45398eee6c8"
 DB_PATH = r".local_data/gaffer_test.db"
@@ -76,7 +78,7 @@ def main():
         label, confidence = model.tokenizer.decode(pred)
         return label[0], float(confidence[0].mean())
 
-    out_path = r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\jersey_reads.json"
+    out_path = os.path.join(SCRATCH, "jersey_reads.json")
     try:
         with open(out_path) as f:
             track_reads = {int(k): v for k, v in json.load(f).items()}

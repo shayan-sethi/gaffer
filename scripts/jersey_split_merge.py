@@ -18,7 +18,8 @@ from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, "backend")
-sys.path.insert(0, r"C:\Users\Shayan Sethi\.cache\torch\hub\baudm_parseq_main")
+import os
+sys.path.insert(0, os.path.expanduser("~/.cache/torch/hub/baudm_parseq_main"))
 
 import cv2
 import numpy as np
@@ -30,15 +31,16 @@ from strhub.data.module import SceneTextDataModule
 from app.cv.tracker import TrackedObject
 from app.cv.events import EventDetector
 from app.cv.calibration import PitchCalibration
+SCRATCH = os.path.join(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")), ".local_data", "scratch"); os.makedirs(SCRATCH, exist_ok=True)
 
 MATCH_ID = sys.argv[1]
 PICKLE_PATH = sys.argv[2]
 DB_PATH = r".local_data/gaffer_test.db"
 VIDEO_PATH = r"test_videos\Barcelona vs Espanyol 2-1 1st half Tactical Cam - CameraTattica (1080p).mp4"
 CKPT_PATH = r".local_data/models/parseq_soccernet.ckpt"
-BOUNDARY_RESULTS_PATH = r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\pitch_boundary_results.json"
-SIGLIP_ASSIGNMENT_PATH = r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\siglip_team_assignment.json"
-READS_OUT_PATH = r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\dense_jersey_reads.json"
+BOUNDARY_RESULTS_PATH = os.path.join(SCRATCH, "pitch_boundary_results.json")
+SIGLIP_ASSIGNMENT_PATH = os.path.join(SCRATCH, "siglip_team_assignment.json")
+READS_OUT_PATH = os.path.join(SCRATCH, "dense_jersey_reads.json")
 NUM_SAMPLES = 40
 MIN_CONFIDENCE = 0.95
 MIN_RUN_LENGTH = 2  # a number needs to repeat at least this many times in a row to count as a real segment, not a misread
@@ -199,7 +201,7 @@ def main():
             track_segments[tid] = segs
             print(f"track {tid}: SPLIT into {len(segs)} segments: {[(s[2]) for s in segs]}")
 
-    with open(r"C:\Users\SHAYAN~1\AppData\Local\Temp\claude\C--Users-Shayan-Sethi-gaffer\83fe6ffb-4aa4-48f0-bbd5-333435412950\scratchpad\track_segments.json", "w") as f:
+    with open(os.path.join(SCRATCH, "track_segments.json"), "w") as f:
         json.dump({str(k): v for k, v in track_segments.items()}, f, indent=2)
 
     # --- Merge segments sharing the same (team, number) into one identity ---
